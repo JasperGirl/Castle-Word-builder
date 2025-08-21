@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dragon Castle Quest</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background-color: #f3e5f5;
+            margin: 0;
+            padding: 10px;
+        }
+        #game-container {
+            max-width: 400px;
+            margin: auto;
+            position: relative;
+        }
+        canvas {
+            max-width: 100%;
+            height: auto;
+            margin-bottom: 40px;
+        }
+        #character, #castle, #treasure {
+            font-size: 40px;
+            position: absolute;
+            top: 0;
+            transition: left 0.6s ease-in-out;
+        }
+        #treasure {
+            display: none;
+        }
+        #roll-button, .answer-button, #restart-button {
+            padding: 10px 20px;
+            font-size: 18px;
+            margin: 5px;
+            background-color: #d81b60;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        #roll-button:disabled, .answer-button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        #task {
+            font-size: 20px;
+            margin: 10px 0;
+        }
+        #message {
+            font-size: 16px;
+            color: #b71c1c;
+            margin-top: 10px;
+        }
+        #restart-button {
+            display: none;
+            background-color: #4caf50;
+        }
+        /* Winning animations */
+        .win-animation {
+            animation: bounce 1s infinite alternate;
+        }
+        .treasure-animation {
+            display: block;
+            animation: sparkle 1.2s infinite alternate;
+        }
+        @keyframes bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-20px); }
+        }
+        @keyframes sparkle {
+            from { transform: scale(1) rotate(0deg); opacity: 0.8; }
+            to { transform: scale(1.3) rotate(10deg); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>Dragon Castle Quest</h1>
+        <div id="character">🐉</div>
+        <div id="castle">🏰</div>
+        <div id="treasure">💰✨</div>
+        <canvas id="game-board"></canvas>
+        <div id="task"></div>
+        <div id="answers"></div>
+        <button id="roll-button">Roll Die</button>
+        <button id="restart-button">🔄 Play Again</button>
+        <div id="message"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        // Game state
+        let position = 0;
+        const totalSpaces = 12;
+        const tasks = [
+            { prompt: 'Tap the letter for /æ/ (like apple)', correct: 'a', options: ['a', 'b', 'm'], audio: 'a' },
+            { prompt: 'Tap the letter for /b/ (like ball)', correct: 'b', options: ['b', 'c', 's'], audio: 'b' },
+            { prompt: 'Tap the letter for /k/ (like kite)', correct: 'c', options: ['c', 'd', 't'], audio: 'c' },
+            { prompt: 'Tap the letter for /d/ (like dragon)', correct: 'd', options: ['d', 'f', 'n'], audio: 'd' },
+            { prompt: 'Tap the letter for /ɛ/ (like egg)', correct: 'e', options: ['e', 'a', 'i'], audio: 'e' },
+            { prompt: 'Tap the letter for /f/ (like fire)', correct: 'f', options: ['f', 'g', 'h'], audio: 'f' },
+            { prompt: 'Tap the letter for /g/ (like gate)', correct: 'g', options: ['g', 'k', 'p'], audio: 'g' },
+            { prompt: 'Tap the letter for /h/ (like hat)', correct: 'h', options: ['h', 'j', 'm'], audio: 'h' },
+            { prompt: 'Tap the letter for /ɪ/ (like igloo)', correct: 'i', options: ['i', 'e', 'o'], audio: 'i' },
+            { prompt: 'Tap the letter for /dʒ/ (like jewel)', correct: 'j', options: ['j', 'g', 't'], audio: 'j' },
+            { prompt: 'Tap the letter for /k/ (like king)', correct: 'k', options: ['k', 'c', 'q'], audio: 'k' },
+            { prompt: 'Tap the letter for /l/ (like lion)', correct: 'l', options: ['l', 'r', 'n'], audio: 'l' }
+        ];
+        const extraTasks = [
+            { prompt: 'Tap the letter for /m/ (like moon)', correct: 'm', options: ['m', 'n', 'p'], audio: 'm' },
+            { prompt: 'Tap the letter for /n/ (like nest)', correct: 'n', options: ['n', 'm', 'l'], audio: 'n' },
+            { prompt: 'Tap the letter for /ɒ/ (like orange)', correct: 'o', options: ['o', 'a', 'u'], audio: 'o' },
+            { prompt: 'Tap the letter for /p/ (like prince)', correct: 'p', options: ['p', 'b', 't'], audio: 'p' },
+            { prompt: 'Tap the letter for /kw/ (like queen)', correct: 'q', options: ['q', 'k', 'g'], audio: 'q' },
+            { prompt: 'Tap the letter for /r/ (like rainbow)', correct: 'r', options: ['r', 'l', 'w'], audio: 'r' },
+            { prompt: 'Tap the letter for /s/ (like star)', correct: 's', options: ['s', 'c', 'z'], audio: 's' },
+            { prompt: 'Tap the letter for /t/ (like tower)', correct: 't', options: ['t', 'd', 'p'], audio: 't' },
+            { prompt: 'Tap the letter for /ʌ/ (like umbrella)', correct: 'u', options: ['u', 'o', 'e'], audio: 'u' },
+            { prompt: 'Tap the letter for /v/ (like vase)', correct: 'v', options: ['v', 'w', 'f'], audio: 'v' },
+            { prompt: 'Tap the letter for /w/ (like wing)', correct: 'w', options: ['w', 'v', 'r'], audio: 'w' },
+            { prompt: 'Tap the letter for /ks/ (like fox)', correct: 'x', options: ['x', 's', 'z'], audio: 'x' },
+            { prompt: 'Tap the letter for /j/ (like yarn)', correct: 'y', options: ['y', 'w', 'j'], audio: 'y' },
+            { prompt: 'Tap the letter for /z/ (like zebra)', correct: 'z', options: ['z', 's', 'x'], audio: 'z' }
+        ];
+        let currentTask = null;
+
+        // Chart.js board
+        const ctx = document.getElementById('game-board').getContext('2d');
+        const boardChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: Array.from({ length: totalSpaces }, (_, i) => `Step ${i + 1}`),
+                datasets: [{
+                    label: 'Castle Path',
+                    data: Array(totalSpaces).fill(1),
+                    backgroundColor: Array(totalSpaces).fill('#6a1b9a'),
+                    borderColor: '#4a0072',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                scales: {
+                    y: { display: false, beginAtZero: true },
+                    x: { ticks: { display: false } }
+                },
+                plugins: { legend: { display: false } },
+                responsive: true,
+                maintainAspectRatio: true
+            }
+        });
+
+        // Elements
+        const rollButton = document.getElementById('roll-button');
+        const restartButton = document.getElementById('restart-button');
+        const taskDiv = document.getElementById('task');
+        const answersDiv = document.getElementById('answers');
+        const messageDiv = document.getElementById('message');
+        const character = document.getElementById('character');
+        const castle = document.getElementById('castle');
+        const treasure = document.getElementById('treasure');
+
+        // Update dragon + castle positions
+        function updatePositions() {
+            const spaceWidth = ctx.canvas.clientWidth / totalSpaces;
+            character.style.left = `${position * spaceWidth}px`;
+            character.style.top = `${ctx.canvas.offsetTop - 50}px`;
+            castle.style.left = `${(totalSpaces - 1) * spaceWidth}px`;
+            castle.style.top = `${ctx.canvas.offsetTop - 50}px`;
+            treasure.style.left = `${(totalSpaces - 1) * spaceWidth + 50}px`;
+            treasure.style.top = `${ctx.canvas.offsetTop - 50}px`;
+        }
+
+        // Speak with overlap prevention
+        function speak(text) {
+            speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'en-US';
+            utterance.rate = 0.8;
+            speechSynthesis.speak(utterance);
+        }
+
+        // Roll die and move
+        rollButton.addEventListener('click', () => {
+            if (position < totalSpaces) {
+                const roll = Math.floor(Math.random() * 3) + 1;
+                position = Math.min(position + roll, totalSpaces);
+                updatePositions();
+                messageDiv.textContent = `You rolled a ${roll}!`;
+
+                if (position < totalSpaces) {
+                    const allTasks = [...tasks, ...extraTasks];
+                    currentTask = allTasks[position % allTasks.length];
+                    taskDiv.textContent = currentTask.prompt;
+                    speak(currentTask.audio);
+                    displayAnswers();
+                    rollButton.disabled = true;
+                } else {
+                    winGame();
+                }
+            }
+        });
+
+        // Handle win
+        function winGame() {
+            taskDiv.textContent = 'You reached the castle treasure!';
+            speak('You win!');
+            answersDiv.innerHTML = '';
+            rollButton.disabled = true;
+            messageDiv.textContent = 'Great job, dragon hero!';
+            character.classList.add('win-animation');
+            treasure.classList.add('treasure-animation');
+            restartButton.style.display = 'inline-block';
+        }
+
+        // Restart game
+        restartButton.addEventListener('click', () => {
+            position = 0;
+            updatePositions();
+            taskDiv.textContent = '';
+            answersDiv.innerHTML = '';
+            messageDiv.textContent = '';
+            rollButton.disabled = false;
+            character.classList.remove('win-animation');
+            treasure.classList.remove('treasure-animation');
+            treasure.style.display = 'none';
+            restartButton.style.display = 'none';
+        });
+
+        // Display answer options
+        function displayAnswers() {
+            answersDiv.innerHTML = '';
+            currentTask.options.forEach(option => {
+                const button = document.createElement('button');
+                button.className = 'answer-button';
+                button.textContent = option;
+                button.style.backgroundColor = '#d81b60';
+                button.addEventListener('click', () => checkAnswer(option));
+                answersDiv.appendChild(button);
+            });
+        }
+
+        // Check answer with feedback
+        function checkAnswer(selected) {
+            const buttons = document.querySelectorAll('.answer-button');
+            buttons.forEach(btn => {
+                btn.disabled = true;
+                if (btn.textContent === currentTask.correct) {
+                    btn.style.backgroundColor = '#4caf50';
+                } else if (btn.textContent === selected) {
+                    btn.style.backgroundColor = '#e53935';
+                }
+            });
+
+            if (selected === currentTask.correct) {
+                messageDiv.textContent = 'Correct! Roll again!';
+                speak('Correct!');
+                setTimeout(() => {
+                    rollButton.disabled = false;
+                    answersDiv.innerHTML = '';
+                    taskDiv.textContent = '';
+                }, 1200);
+            } else {
+                messageDiv.textContent = 'Try again!';
+                speak(currentTask.audio);
+                setTimeout(() => {
+                    buttons.forEach(btn => {
+                        btn.disabled = false;
+                        btn.style.backgroundColor = '#d81b60';
+                    });
+                }, 1200);
+            }
+        }
+
+        // Initialize
+        updatePositions();
+    </script>
+</body>
+</html>
